@@ -1,0 +1,304 @@
+-- Ultimate Pro UI – Fully Functional Version 😎
+-- Place this as a LocalScript in StarterPlayerScripts or StarterGui
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+
+-- Default settings
+local DEFAULT_SPEED = 16
+local DEFAULT_JUMP = 50
+local DEFAULT_INFINITE_JUMP = false
+
+-- State variables
+local walkSpeed = DEFAULT_SPEED
+local jumpPower = DEFAULT_JUMP
+local infiniteJumpEnabled = DEFAULT_INFINITE_JUMP
+local menuOpen = false
+local searchText = ""
+local selectedPlayerBtn = nil
+
+-- Get character safely
+local function getHumanoidRoot()
+    local char = player.Character
+    if not char then return nil, nil end
+    local hum = char:FindFirstChild("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart")
+    return hum, root
+end
+
+-- Update Humanoid stats safely
+local function updateWalkSpeed()
+    local hum,_ = getHumanoidRoot()
+    if hum then hum.WalkSpeed = walkSpeed end
+end
+
+local function updateJumpPower()
+    local hum,_ = getHumanoidRoot()
+    if hum then hum.JumpPower = jumpPower end
+    jumpLabel.Text = "Jump Power: "..jumpPower
+end
+
+-- Apply stats on respawn
+player.CharacterAdded:Connect(function(char)
+    task.wait(0.1)
+    updateWalkSpeed()
+    updateJumpPower()
+end)
+
+-- GUI setup
+local gui = Instance.new("ScreenGui")
+gui.Name = "UltimateProUI"
+gui.Parent = player:WaitForChild("PlayerGui")
+gui.IgnoreGuiInset = true
+
+-- Floating handle button
+local handleBtn = Instance.new("TextButton")
+handleBtn.Size = UDim2.new(0,40,0,40)
+handleBtn.Position = UDim2.new(0,10,0.7,0)
+handleBtn.Text = "≡"
+handleBtn.TextScaled = true
+handleBtn.BackgroundColor3 = Color3.fromRGB(50,50,50)
+handleBtn.TextColor3 = Color3.new(1,1,1)
+handleBtn.Parent = gui
+handleBtn.Active = true
+handleBtn.Draggable = true
+Instance.new("UICorner", handleBtn).CornerRadius = UDim.new(1,0)
+
+-- Main frame
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0,300,0,550)
+frame.Position = UDim2.new(-1,0,0.4,-275)
+frame.BackgroundColor3 = Color3.fromRGB(35,35,35)
+frame.Parent = gui
+frame.Active = true
+frame.Draggable = true
+Instance.new("UICorner", frame)
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1,0,0,30)
+title.BackgroundTransparency = 1
+title.Text = "Ultimate Player Control UI"
+title.TextColor3 = Color3.new(1,1,1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 16
+title.Parent = frame
+
+-- Speed and Jump indicators
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size = UDim2.new(0.5,0,0,25)
+speedLabel.Position = UDim2.new(0.25,0,0,35)
+speedLabel.BackgroundTransparency = 1
+speedLabel.TextColor3 = Color3.fromRGB(255,255,255)
+speedLabel.Font = Enum.Font.Gotham
+speedLabel.TextSize = 14
+speedLabel.Parent = frame
+speedLabel.Text = "Speed: "..walkSpeed
+
+local jumpLabel = Instance.new("TextLabel")
+jumpLabel.Size = UDim2.new(0.5,0,0,25)
+jumpLabel.Position = UDim2.new(0.25,0,0,60)
+jumpLabel.BackgroundTransparency = 1
+jumpLabel.TextColor3 = Color3.fromRGB(255,255,255)
+jumpLabel.Font = Enum.Font.Gotham
+jumpLabel.TextSize = 14
+jumpLabel.Parent = frame
+jumpLabel.Text = "Jump Power: "..jumpPower
+
+-- Helper: create buttons
+local function createButton(text,posY)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.8,0,0,30)
+    btn.Position = UDim2.new(0.1,0,0,posY)
+    btn.Text = text
+    btn.BackgroundColor3 = Color3.fromRGB(170,0,0)
+    btn.TextColor3 = Color3.new(1,1,1)
+    btn.Parent = frame
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0,6)
+    return btn
+end
+
+-- Buttons
+local jumpBtn = createButton("Infinite Jump: OFF", 90)
+local increaseSpeedBtn = createButton("Increase Speed (+10)", 130)
+local decreaseSpeedBtn = createButton("Decrease Speed (-10)", 170)
+local increaseJumpBtn = createButton("Increase Jump (+10)", 210)
+local decreaseJumpBtn = createButton("Decrease Jump (-10)", 250)
+local resetBtn = createButton("Reset All Stats", 290)
+
+-- Teleport title and search box
+local teleportTitle = Instance.new("TextLabel")
+teleportTitle.Size = UDim2.new(0.8,0,0,20)
+teleportTitle.Position = UDim2.new(0.1,0,0,330)
+teleportTitle.BackgroundTransparency = 1
+teleportTitle.Text = "Teleport to Player:"
+teleportTitle.TextColor3 = Color3.new(1,1,1)
+teleportTitle.Font = Enum.Font.Gotham
+teleportTitle.TextSize = 14
+teleportTitle.Parent = frame
+
+local searchBox = Instance.new("TextBox")
+searchBox.Size = UDim2.new(0.8,0,0,25)
+searchBox.Position = UDim2.new(0.1,0,0,350)
+searchBox.PlaceholderText = "Search Player..."
+searchBox.Text = ""
+searchBox.ClearTextOnFocus = false
+searchBox.TextColor3 = Color3.new(1,1,1)
+searchBox.BackgroundColor3 = Color3.fromRGB(60,60,60)
+searchBox.Parent = frame
+Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0,6)
+
+-- Player list scrolling frame
+local playerListFrame = Instance.new("ScrollingFrame")
+playerListFrame.Size = UDim2.new(0.8,0,0,170)
+playerListFrame.Position = UDim2.new(0.1,0,0,380)
+playerListFrame.BackgroundTransparency = 1
+playerListFrame.ScrollBarThickness = 6
+playerListFrame.Parent = frame
+local listLayout = Instance.new("UIListLayout")
+listLayout.Parent = playerListFrame
+listLayout.Padding = UDim.new(0,4)
+
+-- Update player list
+local function updatePlayerList()
+    playerListFrame:ClearAllChildren()
+    local playerTable = {}
+    for _,p in pairs(Players:GetPlayers()) do
+        if p ~= player and (searchText == "" or p.Name:lower():find(searchText:lower())) then
+            table.insert(playerTable,p)
+        end
+    end
+    table.sort(playerTable,function(a,b) return a.Name:lower() < b.Name:lower() end)
+    for _,p in ipairs(playerTable) do
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1,0,0,25)
+        btn.Text = p.Name
+        btn.BackgroundColor3 = Color3.fromRGB(60,60,60)
+        btn.TextColor3 = Color3.new(1,1,1)
+        btn.Parent = playerListFrame
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0,6)
+        btn.MouseButton1Click:Connect(function()
+            if selectedPlayerBtn then
+                selectedPlayerBtn.BackgroundColor3 = Color3.fromRGB(60,60,60)
+            end
+            selectedPlayerBtn = btn
+            btn.BackgroundColor3 = Color3.fromRGB(0,170,0)
+            local hum, root = getHumanoidRoot()
+            if root and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                root.CFrame = p.Character.HumanoidRootPart.CFrame + Vector3.new(0,3,0)
+            end
+        end)
+    end
+    task.defer(function()
+        playerListFrame.CanvasSize = UDim2.new(0,0,listLayout.AbsoluteContentSize.Y,0)
+    end)
+end
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    searchText = searchBox.Text
+    updatePlayerList()
+end)
+Players.PlayerAdded:Connect(updatePlayerList)
+Players.PlayerRemoving:Connect(updatePlayerList)
+updatePlayerList()
+
+-- Button actions
+local function tweenButtonColor(btn,color)
+    local tween = TweenService:Create(btn,TweenInfo.new(0.2),{BackgroundColor3=color})
+    tween:Play()
+end
+
+jumpBtn.MouseButton1Click:Connect(function()
+    infiniteJumpEnabled = not infiniteJumpEnabled
+    jumpBtn.Text = "Infinite Jump: "..(infiniteJumpEnabled and "ON" or "OFF")
+    jumpBtn.BackgroundColor3 = infiniteJumpEnabled and Color3.fromRGB(0,170,0) or Color3.fromRGB(170,0,0)
+end)
+
+increaseSpeedBtn.MouseButton1Click:Connect(function()
+    walkSpeed = walkSpeed + 10
+    updateWalkSpeed()
+    speedLabel.Text = "Speed: "..walkSpeed
+    tweenButtonColor(increaseSpeedBtn, Color3.fromRGB(0,170,0))
+    task.wait(0.2)
+    tweenButtonColor(increaseSpeedBtn, Color3.fromRGB(170,0,0))
+end)
+
+decreaseSpeedBtn.MouseButton1Click:Connect(function()
+    walkSpeed = math.max(16, walkSpeed - 10)
+    updateWalkSpeed()
+    speedLabel.Text = "Speed: "..walkSpeed
+    tweenButtonColor(decreaseSpeedBtn, Color3.fromRGB(0,170,0))
+    task.wait(0.2)
+    tweenButtonColor(decreaseSpeedBtn, Color3.fromRGB(170,0,0))
+end)
+
+increaseJumpBtn.MouseButton1Click:Connect(function()
+    jumpPower = jumpPower + 10
+    updateJumpPower()
+    tweenButtonColor(increaseJumpBtn, Color3.fromRGB(0,170,0))
+    task.wait(0.2)
+    tweenButtonColor(increaseJumpBtn, Color3.fromRGB(170,0,0))
+end)
+
+decreaseJumpBtn.MouseButton1Click:Connect(function()
+    jumpPower = math.max(50, jumpPower - 10)
+    updateJumpPower()
+    tweenButtonColor(decreaseJumpBtn, Color3.fromRGB(0,170,0))
+    task.wait(0.2)
+    tweenButtonColor(decreaseJumpBtn, Color3.fromRGB(170,0,0))
+end)
+
+resetBtn.MouseButton1Click:Connect(function()
+    infiniteJumpEnabled = false
+    jumpBtn.Text = "Infinite Jump: OFF"
+    jumpBtn.BackgroundColor3 = Color3.fromRGB(170,0,0)
+    walkSpeed = DEFAULT_SPEED
+    jumpPower = DEFAULT_JUMP
+    speedLabel.Text = "Speed: "..walkSpeed
+    updateJumpPower()
+    updateWalkSpeed()
+    if selectedPlayerBtn then
+        selectedPlayerBtn.BackgroundColor3 = Color3.fromRGB(60,60,60)
+        selectedPlayerBtn=nil
+    end
+end)
+
+-- Infinite Jump (cross-platform)
+local canJump = false
+
+UIS.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if (input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.Space)
+    or input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.Gamepad1 then
+        canJump = true
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if (input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.Space)
+    or input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.Gamepad1 then
+        canJump = false
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if infiniteJumpEnabled and canJump then
+        local hum,_ = getHumanoidRoot()
+        if hum then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end
+end)
+
+-- Menu toggle
+handleBtn.MouseButton1Click:Connect(function()
+    menuOpen = not menuOpen
+    local targetPos = menuOpen and UDim2.new(0,60,0.4,-275) or UDim2.new(-1,0,0.4,-275)
+    local tween = TweenService:Create(frame, TweenInfo.new(0.3,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Position=targetPos})
+    tween:Play()
+end)
